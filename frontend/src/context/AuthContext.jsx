@@ -46,7 +46,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, loginSuccess, logout, fetchProfile }}>
+    <AuthContext.Provider value={{ user, setUser, loading, loginSuccess, logout, fetchProfile }}>
       {children}
     </AuthContext.Provider>
   );

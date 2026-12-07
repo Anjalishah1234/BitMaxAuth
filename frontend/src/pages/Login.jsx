@@ -33,6 +33,7 @@ const Login = () => {
 
     setLoading(true);
     try {
+    
       const res = await api.post('/auth/login-password', { email, password });
       loginSuccess(res.data.accessToken, res.data.user);
       toast.success('Welcome back!');
@@ -97,7 +98,7 @@ const Login = () => {
   return (
     <AuthCard title="Welcome Back" subtitle="Sign in to your account to continue">
       {/* Method Switcher Tabs */}
-      <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl mb-6">
+      <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl mb-6">
         <button
           type="button"
           onClick={() => {
@@ -107,8 +108,8 @@ const Login = () => {
           }}
           className={`flex items-center justify-center gap-1.5 py-2 text-sm font-medium rounded-lg transition ${
             tab === 'password'
-              ? 'bg-white text-indigo-600 shadow-sm'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <Lock className="w-4 h-4" />
@@ -122,8 +123,8 @@ const Login = () => {
           }}
           className={`flex items-center justify-center gap-1.5 py-2 text-sm font-medium rounded-lg transition ${
             tab === 'otp'
-              ? 'bg-white text-indigo-600 shadow-sm'
-              : 'text-slate-600 hover:text-slate-900'
+              ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <KeyRound className="w-4 h-4" />
@@ -134,7 +135,7 @@ const Login = () => {
       {tab === 'password' ? (
         <form onSubmit={handlePasswordLogin} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-slate-700">Email Address</label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Email Address</label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -142,10 +143,10 @@ const Login = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className={`w-full pl-10 pr-3.5 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 transition ${
+                className={`w-full pl-10 pr-3.5 py-2.5 text-sm border rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 transition ${
                   errors.email
-                    ? 'border-red-400 focus:ring-red-200'
-                    : 'border-slate-300 focus:ring-indigo-200 focus:border-indigo-500'
+                    ? 'border-red-400 focus:ring-red-200 dark:focus:ring-red-900'
+                    : 'border-slate-300 dark:border-slate-700 focus:ring-indigo-200 dark:focus:ring-indigo-900 focus:border-indigo-500'
                 }`}
               />
             </div>
@@ -161,7 +162,7 @@ const Login = () => {
           <div className="flex justify-end">
             <Link
               to="/forgot-password"
-              className="text-xs font-medium text-indigo-600 hover:text-indigo-700"
+              className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700"
             >
               Forgot Password?
             </Link>
@@ -179,7 +180,7 @@ const Login = () => {
       ) : !otpSent ? (
         <form onSubmit={handleSendLoginOtp} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="block text-sm font-medium text-slate-700">Email Address</label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Email Address</label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
@@ -187,10 +188,10 @@ const Login = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className={`w-full pl-10 pr-3.5 py-2.5 text-sm border rounded-xl focus:outline-none focus:ring-2 transition ${
+                className={`w-full pl-10 pr-3.5 py-2.5 text-sm border rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 transition ${
                   errors.email
-                    ? 'border-red-400 focus:ring-red-200'
-                    : 'border-slate-300 focus:ring-indigo-200 focus:border-indigo-500'
+                    ? 'border-red-400 focus:ring-red-200 dark:focus:ring-red-900'
+                    : 'border-slate-300 dark:border-slate-700 focus:ring-indigo-200 dark:focus:ring-indigo-900 focus:border-indigo-500'
                 }`}
               />
             </div>
@@ -208,8 +209,8 @@ const Login = () => {
         </form>
       ) : (
         <form onSubmit={handleVerifyLoginOtp} className="space-y-5">
-          <p className="text-xs text-slate-600 text-center">
-            Enter the 6-digit OTP sent to <strong className="text-slate-800">{email}</strong>
+          <p className="text-xs text-slate-600 dark:text-slate-400 text-center">
+            Enter the 6-digit OTP sent to <strong className="text-slate-800 dark:text-slate-200">{email}</strong>
           </p>
 
           <OtpInput
@@ -241,9 +242,9 @@ const Login = () => {
         </form>
       )}
 
-      <p className="text-center text-sm text-slate-600 mt-6">
+      <p className="text-center text-sm text-slate-600 dark:text-slate-400 mt-6">
         Don&apos;t have an account?{' '}
-        <Link to="/register" className="font-semibold text-indigo-600 hover:text-indigo-700">
+        <Link to="/register" className="font-semibold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700">
           Create account
         </Link>
       </p>

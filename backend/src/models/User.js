@@ -61,6 +61,27 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    loginHistory: [
+      {
+        method: {
+          type: String,
+          enum: ['password', 'otp'],
+          required: true,
+        },
+        ip: {
+          type: String,
+          default: 'Unknown',
+        },
+        userAgent: {
+          type: String,
+          default: 'Unknown',
+        },
+        loggedInAt: {
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
   },
   {
     timestamps: true,

@@ -89,15 +89,15 @@ const OtpInput = ({
             value={digit}
             onChange={(e) => handleChange(idx, e.target.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
-            className="w-11 h-12 sm:w-12 sm:h-13 text-center text-lg font-semibold border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition bg-slate-50"
+            className="w-11 h-12 sm:w-12 sm:h-13 text-center text-lg font-semibold border border-slate-300 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
           />
         ))}
       </div>
 
-      <div className="flex items-center justify-between text-xs text-slate-500">
+      <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
         <span>
           {timeLeft > 0 ? (
-            <>Expires in <strong className="text-slate-700">{formatTime(timeLeft)}</strong></>
+            <>Expires in <strong className="text-slate-700 dark:text-slate-200">{formatTime(timeLeft)}</strong></>
           ) : (
             <span className="text-red-500 font-medium">OTP expired</span>
           )}
@@ -107,7 +107,7 @@ const OtpInput = ({
           type="button"
           onClick={handleResendClick}
           disabled={resendCooldown > 0 || resending}
-          className="font-medium text-indigo-600 hover:text-indigo-700 disabled:text-slate-400 disabled:cursor-not-allowed transition"
+          className="font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 disabled:text-slate-400 dark:disabled:text-slate-600 disabled:cursor-not-allowed transition"
         >
           {resending
             ? 'Sending...'

@@ -11,6 +11,24 @@ const MAX_OTP_ATTEMPTS = 5;
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOCK_TIME_MS = 15 * 60 * 1000; // 15 minutes
 
+// Helper to record latest 10 login entries
+const recordLoginHistory = (user, method, req) => {
+  const rawIp = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || req.ip || 'Unknown';
+  const ip = typeof rawIp === 'string' ? rawIp.split(',')[0].trim() : 'Unknown';
+  const userAgent = req.headers['user-agent'] || 'Unknown';
+
+  user.loginHistory.unshift({
+    method,
+    ip,
+    userAgent,
+    loggedInAt: new Date(),
+  });
+
+  if (user.loginHistory.length > 10) {
+    user.loginHistory = user.loginHistory.slice(0, 10);
+  }
+};
+
 // Helper to set refresh token cookie and return access token
 const issueTokens = async (user, res) => {
   const accessToken = generateAccessToken(user._id);
@@ -252,6 +270,7 @@ const loginPassword = async (req, res, next) => {
 
     user.failedLoginAttempts = 0;
     user.lockUntil = null;
+    recordLoginHistory(user, 'password', req);
 
     const { accessToken, refreshToken } = await issueTokens(user, res);
 
@@ -347,6 +366,7 @@ const verifyLoginOtp = async (req, res, next) => {
     user.otpExpiresAt = null;
     user.otpPurpose = null;
     user.otpAttempts = 0;
+    recordLoginHistory(user, 'otp', req);
 
     const { accessToken, refreshToken } = await issueTokens(user, res);
 
