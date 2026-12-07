@@ -21,7 +21,7 @@ app.use(express.json({ limit: '10kb' }));
 app.use(cookieParser());
 
 // Health check
-app.get('/api', (req, res) => {
+app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'ok', message: 'Anjali  is working' });
 });
 
