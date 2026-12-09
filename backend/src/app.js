@@ -8,6 +8,7 @@ const userRoutes = require('./routes/userRoutes');
 const errorHandler = require('./middleware/errorMiddleware');
 
 const app = express();
+app.set('trust proxy', 1);
 
 // Security & parsing middleware
 app.use(helmet());
