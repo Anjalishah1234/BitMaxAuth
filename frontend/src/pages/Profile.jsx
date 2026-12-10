@@ -1,9 +1,8 @@
-import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   BadgeCheck,
-  LogOut,
   Mail,
   Phone,
   User,
@@ -11,45 +10,43 @@ import {
   KeyRound,
   History,
   Loader2,
-  Monitor,
+  SlidersHorizontal,
+  Copy,
+  Check,
+  Calendar,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  Moon,
+  Download,
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import ThemeToggle from '../components/ThemeToggle';
+import { useTheme } from '../context/ThemeContext';
+import { ACCENT_PRESETS, AVATAR_STYLES } from '../utils/themePresets';
+import DashboardLayout from '../components/DashboardLayout';
 import PasswordInput from '../components/PasswordInput';
+import SecurityScoreCard from '../components/SecurityScoreCard';
+import ProfileActivityTab from '../components/ProfileActivityTab';
 
-const getDeviceLabel = (ua = '') => {
-  if (!ua || ua === 'Unknown') return 'Unknown Device';
-  const browser = ua.includes('Edg')
-    ? 'Edge'
-    : ua.includes('Chrome')
-    ? 'Chrome'
-    : ua.includes('Firefox')
-    ? 'Firefox'
-    : ua.includes('Safari')
-    ? 'Safari'
-    : 'Browser';
+const VALID_TABS = ['profile', 'security', 'history', 'preferences'];
 
-  const os = ua.includes('Windows')
-    ? 'Windows'
-    : ua.includes('Android')
-    ? 'Android'
-    : ua.includes('iPhone') || ua.includes('iPad')
-    ? 'iOS'
-    : ua.includes('Mac')
-    ? 'macOS'
-    : ua.includes('Linux')
-    ? 'Linux'
-    : 'Device';
-
-  return `${browser} on ${os}`;
+const maskText = (val = '', visiblePrefix = 2) => {
+  if (!val) return '••••';
+  return `${val.slice(0, visiblePrefix)}${'•'.repeat(Math.min(8, Math.max(4, val.length - visiblePrefix)))}`;
 };
 
 const Profile = () => {
-  const { user, setUser, logout } = useAuth();
-  const navigate = useNavigate();
+  const { user, setUser, fetchProfile } = useAuth();
+  const { theme, setTheme, accent, setAccent, accentConfig, privacyMode, togglePrivacyMode } =
+    useTheme();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState('profile'); // 'profile' | 'security' | 'history'
+  const userIdKey = user?._id || user?.id || 'default';
+  const paramTab = searchParams.get('tab');
+  const activeTab = VALID_TABS.includes(paramTab) ? paramTab : 'profile';
+
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.name || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -60,32 +57,131 @@ const Profile = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
 
-  const [loginHistory, setLoginHistory] = useState(user?.loginHistory || []);
+  const [historyData, setHistoryData] = useState(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
-  useEffect(() => {
-    setName(user?.name || '');
-    setPhone(user?.phone || '');
-    if (user?.loginHistory) {
-      setLoginHistory(user.loginHistory);
-    }
-  }, [user]);
+  const [copiedField, setCopiedField] = useState('');
+  const [rememberEmailPref, setRememberEmailPref] = useState(
+    () => localStorage.getItem('rememberEmailPref') !== 'false'
+  );
+
+  const [avatarStyleId, setAvatarStyleId] = useState(
+    () => localStorage.getItem(`avatarStyle_${userIdKey}`) || 'indigo'
+  );
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+
+  const [reviewedActivity, setReviewedActivity] = useState(
+    () => localStorage.getItem(`reviewedActivity_${userIdKey}`) === 'true'
+  );
+  const [checkupDone, setCheckupDone] = useState(
+    () => localStorage.getItem(`checkupDone_${userIdKey}`) === 'true'
+  );
+
+  const [syncingSession, setSyncingSession] = useState(false);
+
+  const loginHistory = useMemo(
+    () => historyData ?? user?.loginHistory ?? [],
+    [historyData, user?.loginHistory]
+  );
 
   useEffect(() => {
+    if (user && !user.createdAt) {
+      fetchProfile();
+    }
+  }, [user, fetchProfile]);
+
+  const fetchHistory = useCallback(async () => {
+    setLoadingHistory(true);
+    try {
+      const res = await api.get('/user/login-history');
+      setHistoryData(res.data.loginHistory || []);
+    } catch {
+      // fallback to user.loginHistory
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, []);
+
+  // Automatically hydrate login history when opening the Activity tab
+  useEffect(() => {
     if (activeTab !== 'history') return;
-    const fetchHistory = async () => {
-      setLoadingHistory(true);
-      try {
-        const res = await api.get('/user/login-history');
-        setLoginHistory(res.data.loginHistory || []);
-      } catch {
-        // fallback to existing state if endpoint isn't deployed yet
-      } finally {
-        setLoadingHistory(false);
+    localStorage.setItem(`reviewedActivity_${userIdKey}`, 'true');
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        setReviewedActivity(true);
+        setLoadingHistory(true);
+      }
+    });
+    api
+      .get('/user/login-history')
+      .then((res) => {
+        if (active) setHistoryData(res.data.loginHistory || []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingHistory(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTab, userIdKey]);
+
+  const switchTab = useCallback(
+    (tabId) => {
+      setSearchParams(tabId === 'profile' ? {} : { tab: tabId }, { replace: true });
+    },
+    [setSearchParams]
+  );
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && editing) {
+        setEditing(false);
+        setName(user?.name || '');
+        setPhone(user?.phone || '');
       }
     };
-    fetchHistory();
-  }, [activeTab]);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [editing, user?.name, user?.phone]);
+
+  const handleToggleRememberEmail = () => {
+    const next = !rememberEmailPref;
+    setRememberEmailPref(next);
+    localStorage.setItem('rememberEmailPref', String(next));
+    if (!next) {
+      localStorage.removeItem('rememberedEmail');
+    } else if (user?.email) {
+      localStorage.setItem('rememberedEmail', user.email);
+    }
+    toast.success(next ? 'Email will be remembered on login' : 'Remembered email cleared');
+  };
+
+  const handleSelectAvatar = (styleId) => {
+    setAvatarStyleId(styleId);
+    localStorage.setItem(`avatarStyle_${userIdKey}`, styleId);
+    setAvatarPickerOpen(false);
+    toast.success('Avatar style updated');
+  };
+
+  const handleCopy = useCallback(async (label, value, fieldKey) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(fieldKey);
+      toast.success(`${label} copied!`);
+      setTimeout(() => setCopiedField(''), 1800);
+    } catch {
+      toast.error(`Failed to copy ${label}`);
+    }
+  }, []);
+
+  const startEditing = useCallback(() => {
+    setName(user?.name || '');
+    setPhone(user?.phone || '');
+    setEditing(true);
+  }, [user?.name, user?.phone]);
 
   const handleUpdateProfile = async (e) => {
     e.preventDefault();
@@ -132,128 +228,343 @@ const Profile = () => {
     }
   };
 
-  const handleLogout = async () => {
-    await logout();
-    toast.success('Logged out successfully');
-    navigate('/login');
+  const handleSyncSession = async () => {
+    setSyncingSession(true);
+    await Promise.all([fetchProfile(), fetchHistory()]);
+    setSyncingSession(false);
+    toast.success('Account data synced with server');
   };
 
+  const handleExportActivity = useCallback(() => {
+    const blob = new Blob([JSON.stringify(loginHistory, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bitmax-login-history-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('Activity log exported');
+  }, [loginHistory]);
+
+  const activeAvatar =
+    AVATAR_STYLES.find((s) => s.id === avatarStyleId) || AVATAR_STYLES[0];
+  const displayName = editing ? name || user?.name || 'User' : user?.name || 'User';
+  const hasUnsavedChanges =
+    editing && (name.trim() !== (user?.name || '') || phone.trim() !== (user?.phone || ''));
+
+  const extraPaletteActions = useMemo(
+    () => [
+      {
+        id: 'edit-profile',
+        label: 'Edit Profile Details',
+        category: 'Account',
+        icon: Edit3,
+        onSelect: () => {
+          switchTab('profile');
+          startEditing();
+        },
+      },
+      {
+        id: 'copy-phone',
+        label: 'Copy Phone Number',
+        category: 'Clipboard',
+        icon: Phone,
+        onSelect: () => handleCopy('Phone', user?.phone, 'phone'),
+      },
+      {
+        id: 'export-activity',
+        label: 'Export Login Activity (JSON)',
+        category: 'Security',
+        icon: Download,
+        onSelect: handleExportActivity,
+      },
+    ],
+    [switchTab, startEditing, handleCopy, user?.phone, handleExportActivity]
+  );
+
+  const memberSince = user?.createdAt
+    ? new Date(user.createdAt).toLocaleDateString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : 'Recently joined';
+
   return (
-    <div className="min-h-screen flex items-center justify-center px-4 py-8">
-      <div className="w-full max-w-lg bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm rounded-2xl shadow-xl border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 transition-colors">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 mb-6">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-lg shrink-0">
-              {user?.name?.charAt(0).toUpperCase() || 'U'}
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900 dark:text-white">{user?.name}</h1>
-              <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800 mt-1">
-                <BadgeCheck className="w-3.5 h-3.5" />
-                {user?.isVerified ? 'Verified Account' : 'Unverified'}
+    <DashboardLayout
+      title="Account & Settings"
+      subtitle="Manage profile details, password security, activity logs & appearance"
+      extraActions={extraPaletteActions}
+    >
+      <div className="max-w-3xl mx-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl rounded-3xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 transition-colors animate-fade-slide">
+        {/* Profile Header with Interactive Avatar Customizer */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div className="flex items-center gap-4">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setAvatarPickerOpen((prev) => !prev)}
+                title="Customize avatar color"
+                className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${activeAvatar.classes} flex items-center justify-center font-bold text-xl shadow-md transition-transform hover:scale-105 active:scale-95 cursor-pointer`}
+              >
+                {displayName.charAt(0).toUpperCase()}
+              </button>
+              <span
+                className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center shadow-xs pointer-events-none"
+                aria-hidden="true"
+              >
+                <Sparkles className="w-2.5 h-2.5 text-indigo-500" />
               </span>
+
+              {avatarPickerOpen && (
+                <div className="animate-pop-in absolute left-0 top-16 z-30 w-48 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                    Avatar Style
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {AVATAR_STYLES.map((style) => (
+                      <button
+                        key={style.id}
+                        type="button"
+                        onClick={() => handleSelectAvatar(style.id)}
+                        title={style.label}
+                        className={`h-8 rounded-xl bg-gradient-to-br ${style.classes} text-xs font-bold flex items-center justify-center cursor-pointer transition-transform hover:scale-105 ${
+                          avatarStyleId === style.id
+                            ? 'ring-2 ring-offset-2 ring-indigo-500 dark:ring-offset-slate-900'
+                            : ''
+                        }`}
+                      >
+                        {displayName.charAt(0).toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white leading-tight">
+                {user?.name}
+              </h2>
+              <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                  <BadgeCheck className="w-3.5 h-3.5" />
+                  {user?.isVerified ? 'Verified Account' : 'Unverified'}
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+                  <Calendar className="w-3.5 h-3.5" />
+                  Joined {memberSince}
+                </span>
+              </div>
             </div>
           </div>
 
-          <ThemeToggle />
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl mb-6">
           <button
             type="button"
-            onClick={() => setActiveTab('profile')}
-            className={`flex items-center justify-center gap-1.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition ${
+            onClick={handleSyncSession}
+            disabled={syncingSession}
+            className="self-start sm:self-center inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 transition cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncingSession ? 'animate-spin' : ''}`} />
+            Sync
+          </button>
+        </div>
+
+        {/* Interactive 4-Tab Navigation */}
+        <div className="grid grid-cols-4 gap-1 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl mb-6">
+          <button
+            type="button"
+            onClick={() => switchTab('profile')}
+            className={`flex items-center justify-center gap-1.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl transition cursor-pointer ${
               activeTab === 'profile'
-                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                ? `bg-white dark:bg-slate-700 ${accentConfig.textAccent} shadow-sm`
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <User className="w-4 h-4" />
-            Profile
+            <span className="hidden sm:inline">Profile</span>
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('security')}
-            className={`flex items-center justify-center gap-1.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition ${
+            onClick={() => switchTab('security')}
+            className={`flex items-center justify-center gap-1.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl transition cursor-pointer ${
               activeTab === 'security'
-                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                ? `bg-white dark:bg-slate-700 ${accentConfig.textAccent} shadow-sm`
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <KeyRound className="w-4 h-4" />
-            Password
+            <span className="hidden sm:inline">Security</span>
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('history')}
-            className={`flex items-center justify-center gap-1.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition ${
+            onClick={() => switchTab('history')}
+            className={`flex items-center justify-center gap-1.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl transition cursor-pointer ${
               activeTab === 'history'
-                ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-sm'
+                ? `bg-white dark:bg-slate-700 ${accentConfig.textAccent} shadow-sm`
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             <History className="w-4 h-4" />
-            Activity
+            <span className="hidden sm:inline">Activity</span>
+            {loginHistory.length > 0 && (
+              <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${accentConfig.badgeBg}`}>
+                {loginHistory.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => switchTab('preferences')}
+            className={`flex items-center justify-center gap-1.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl transition cursor-pointer ${
+              activeTab === 'preferences'
+                ? `bg-white dark:bg-slate-700 ${accentConfig.textAccent} shadow-sm`
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            <span className="hidden sm:inline">Prefs</span>
           </button>
         </div>
 
-        {/* Tab 1: Profile & Edit */}
+        {/* Tab 1: Profile Overview & Interactive Edit */}
         {activeTab === 'profile' && (
-          <div className="space-y-4 mb-6">
+          <div className="space-y-5 animate-fade-slide">
+            <SecurityScoreCard
+              user={user}
+              reviewedActivity={reviewedActivity}
+              checkupDone={checkupDone}
+              onToggleCheckup={() => {
+                setCheckupDone((prev) => {
+                  const next = !prev;
+                  localStorage.setItem(`checkupDone_${userIdKey}`, String(next));
+                  if (next) toast.success('Security checkup confirmed!');
+                  return next;
+                });
+              }}
+              onNavigateTab={switchTab}
+            />
+
             {!editing ? (
               <>
-                <div className="space-y-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl p-4 border border-slate-200/70 dark:border-slate-700/70">
-                  <div className="flex items-center gap-3 text-sm">
-                    <User className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span className="text-slate-500 dark:text-slate-400 w-16">Name:</span>
-                    <span className="font-medium text-slate-800 dark:text-slate-100">{user?.name}</span>
+                <div className="space-y-2.5 bg-slate-50/90 dark:bg-slate-800/50 rounded-2xl p-4 border border-slate-200/80 dark:border-slate-700/70">
+                  <div className="flex items-center justify-between gap-3 text-sm py-1">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <User className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span className="text-slate-500 dark:text-slate-400 w-16 shrink-0">
+                        Name
+                      </span>
+                      <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                        {user?.name}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3 text-sm">
-                    <Mail className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span className="text-slate-500 dark:text-slate-400 w-16">Email:</span>
-                    <span className="font-medium text-slate-800 dark:text-slate-100 break-all">{user?.email}</span>
+
+                  <div className="flex items-center justify-between gap-3 text-sm py-1 border-t border-slate-200/50 dark:border-slate-700/50 pt-2.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Mail className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span className="text-slate-500 dark:text-slate-400 w-16 shrink-0">
+                        Email
+                      </span>
+                      <span
+                        className={`font-semibold text-slate-800 dark:text-slate-100 break-all transition ${
+                          privacyMode ? 'blur-[3px] hover:blur-none' : ''
+                        }`}
+                      >
+                        {privacyMode ? maskText(user?.email, 3) : user?.email}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('Email', user?.email, 'email')}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition shrink-0 cursor-pointer"
+                      title="Copy email"
+                    >
+                      {copiedField === 'email' ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
                   </div>
-                  <div className="flex items-center gap-3 text-sm">
-                    <Phone className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span className="text-slate-500 dark:text-slate-400 w-16">Phone:</span>
-                    <span className="font-medium text-slate-800 dark:text-slate-100">{user?.phone}</span>
+
+                  <div className="flex items-center justify-between gap-3 text-sm py-1 border-t border-slate-200/50 dark:border-slate-700/50 pt-2.5">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Phone className="w-4 h-4 text-slate-400 shrink-0" />
+                      <span className="text-slate-500 dark:text-slate-400 w-16 shrink-0">
+                        Phone
+                      </span>
+                      <span
+                        className={`font-semibold text-slate-800 dark:text-slate-100 transition ${
+                          privacyMode ? 'blur-[3px] hover:blur-none' : ''
+                        }`}
+                      >
+                        {privacyMode ? maskText(user?.phone, 3) : user?.phone}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy('Phone', user?.phone, 'phone')}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition shrink-0 cursor-pointer"
+                      title="Copy phone"
+                    >
+                      {copiedField === 'phone' ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-500" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
                   </div>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setEditing(true)}
-                  className="w-full py-2.5 px-4 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 text-sm font-semibold rounded-xl border border-indigo-200 dark:border-indigo-800 transition flex items-center justify-center gap-2"
+                  onClick={startEditing}
+                  className={`w-full py-2.5 px-4 ${accentConfig.softBg} ${accentConfig.softHover} ${accentConfig.textAccent} text-sm font-semibold rounded-xl border transition flex items-center justify-center gap-2 cursor-pointer`}
                 >
                   <Edit3 className="w-4 h-4" />
                   Edit Profile
                 </button>
               </>
             ) : (
-              <form onSubmit={handleUpdateProfile} className="space-y-4">
+              <form
+                onSubmit={handleUpdateProfile}
+                className="space-y-4 p-4 rounded-2xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 animate-fade-slide"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    Editing Profile
+                  </p>
+                  {hasUnsavedChanges && (
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 animate-pop-in">
+                      Unsaved changes
+                    </span>
+                  )}
+                </div>
+
                 <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300">
                     Full Name
                   </label>
                   <input
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:focus:ring-indigo-900 focus:border-indigo-500"
+                    className={`w-full px-3.5 py-2.5 text-sm border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-3 ${accentConfig.ringFocus}`}
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300">
                     Phone Number
                   </label>
                   <input
                     type="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-200 dark:focus:ring-indigo-900 focus:border-indigo-500"
+                    className={`w-full px-3.5 py-2.5 text-sm border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-3 ${accentConfig.ringFocus}`}
                   />
                 </div>
 
@@ -265,17 +576,17 @@ const Profile = () => {
                       setName(user?.name || '');
                       setPhone(user?.phone || '');
                     }}
-                    className="flex-1 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-sm font-semibold rounded-xl transition"
+                    className="flex-1 py-2.5 px-4 bg-slate-200/70 hover:bg-slate-200 dark:bg-slate-700 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold rounded-xl transition cursor-pointer"
                   >
-                    Cancel
+                    Cancel (Esc)
                   </button>
                   <button
                     type="submit"
                     disabled={savingProfile}
-                    className="flex-1 py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl transition flex items-center justify-center gap-2 disabled:opacity-60"
+                    className={`flex-1 py-2.5 px-4 bg-gradient-to-r ${accentConfig.gradientBtn} text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer`}
                   >
                     {savingProfile && <Loader2 className="w-4 h-4 animate-spin" />}
-                    Save
+                    Save Changes
                   </button>
                 </div>
               </form>
@@ -283,89 +594,226 @@ const Profile = () => {
           </div>
         )}
 
-        {/* Tab 2: Change Password */}
+        {/* Tab 2: Security & Password */}
         {activeTab === 'security' && (
-          <form onSubmit={handleChangePassword} className="space-y-4 mb-6">
-            <PasswordInput
-              label="Current Password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Enter current password"
-            />
-            <PasswordInput
-              label="New Password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
-              showStrength
-            />
-            <PasswordInput
-              label="Confirm New Password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="Re-enter new password"
-            />
-
-            <button
-              type="submit"
-              disabled={changingPassword}
-              className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-2 disabled:opacity-60"
-            >
-              {changingPassword && <Loader2 className="w-4 h-4 animate-spin" />}
-              {changingPassword ? 'Updating...' : 'Update Password'}
-            </button>
-          </form>
-        )}
-
-        {/* Tab 3: Login History */}
-        {activeTab === 'history' && (
-          <div className="mb-6">
-            {loadingHistory ? (
-              <div className="flex justify-center py-6">
-                <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
+          <div className="space-y-5 animate-fade-slide">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400">
+                  <ShieldCheck className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                    Password Sign-In
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Bcrypt hashed + lockout guard
+                  </p>
+                </div>
               </div>
-            ) : loginHistory.length === 0 ? (
-              <p className="text-sm text-center text-slate-500 dark:text-slate-400 py-6">
-                No login activity recorded yet.
-              </p>
-            ) : (
-              <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
-                {loginHistory.map((item, idx) => (
-                  <div
-                    key={item._id || idx}
-                    className="flex items-start justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 text-xs"
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <Monitor className="w-4 h-4 text-indigo-500 mt-0.5 shrink-0" />
-                      <div>
-                        <p className="font-medium text-slate-800 dark:text-slate-100">
-                          {getDeviceLabel(item.userAgent)}
-                        </p>
-                        <p className="text-slate-500 dark:text-slate-400 mt-0.5">
-                          IP: {item.ip} • {new Date(item.loggedInAt).toLocaleString()}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 font-medium capitalize shrink-0">
-                      {item.method}
-                    </span>
-                  </div>
-                ))}
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 flex items-center gap-3">
+                <div className={`p-2 rounded-xl ${accentConfig.badgeBg}`}>
+                  <Mail className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                    Passwordless Email OTP
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Active for {privacyMode ? maskText(user?.email, 3) : user?.email}
+                  </p>
+                </div>
               </div>
-            )}
+            </div>
+
+            <form onSubmit={handleChangePassword} className="space-y-4">
+              <PasswordInput
+                id="current-password"
+                label="Current Password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Enter current password"
+              />
+              <PasswordInput
+                id="new-password"
+                label="New Password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Minimum 8 characters"
+                showStrength
+                allowGenerate
+                onGenerate={(pwd) => {
+                  setNewPassword(pwd);
+                  setConfirmPassword(pwd);
+                }}
+                autoComplete="new-password"
+              />
+              <PasswordInput
+                id="confirm-new-password"
+                label="Confirm New Password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter new password"
+                matchWith={newPassword}
+                autoComplete="new-password"
+              />
+
+              <button
+                type="submit"
+                disabled={changingPassword}
+                className={`w-full py-3 px-4 bg-gradient-to-r ${accentConfig.gradientBtn} text-white text-sm font-semibold rounded-xl shadow-md transition flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer`}
+              >
+                {changingPassword && <Loader2 className="w-4 h-4 animate-spin" />}
+                {changingPassword ? 'Updating...' : 'Update Password'}
+              </button>
+            </form>
           </div>
         )}
 
-        {/* Sign Out */}
-        <button
-          onClick={handleLogout}
-          className="w-full py-2.5 px-4 bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-950/70 text-red-600 dark:text-red-400 text-sm font-semibold rounded-xl border border-red-200 dark:border-red-900 transition flex items-center justify-center gap-2"
-        >
-          <LogOut className="w-4 h-4" />
-          Sign Out
-        </button>
+        {/* Tab 3: Enhanced Login Activity */}
+        {activeTab === 'history' && (
+          <ProfileActivityTab
+            loginHistory={loginHistory}
+            loading={loadingHistory}
+            privacyMode={privacyMode}
+            onRefresh={fetchHistory}
+          />
+        )}
+
+        {/* Tab 4: Interactive Appearance & Preferences */}
+        {activeTab === 'preferences' && (
+          <div className="space-y-5 animate-fade-slide">
+            <div className="space-y-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+                Interface Theme
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setTheme('light')}
+                  className={`p-3.5 rounded-2xl border text-left transition cursor-pointer ${
+                    theme === 'light'
+                      ? `${accentConfig.softBg} ring-2 ring-indigo-500/30`
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <Sun className="w-4 h-4 text-amber-500" />
+                    {theme === 'light' && <Check className={`w-4 h-4 ${accentConfig.textAccent}`} />}
+                  </div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">Light Mode</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Clean daylight contrast
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTheme('dark')}
+                  className={`p-3.5 rounded-2xl border text-left transition cursor-pointer ${
+                    theme === 'dark'
+                      ? `${accentConfig.softBg} ring-2 ring-indigo-500/30`
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <Moon className="w-4 h-4 text-indigo-400" />
+                    {theme === 'dark' && <Check className={`w-4 h-4 ${accentConfig.textAccent}`} />}
+                  </div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">Dark Mode</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Low-glare midnight studio
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
+                Accent Palette
+              </label>
+              <div className="grid grid-cols-5 gap-2">
+                {Object.values(ACCENT_PRESETS).map((preset) => {
+                  const selected = accent === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => setAccent(preset.id)}
+                      className={`flex flex-col items-center gap-1.5 p-2.5 rounded-2xl border transition cursor-pointer ${
+                        selected
+                          ? `${preset.softBg} ring-2 ring-slate-400/40 dark:ring-slate-500/40`
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <span className={`w-6 h-6 rounded-full ${preset.swatch} flex items-center justify-center`}>
+                        {selected && <Check className="w-3.5 h-3.5 text-white" />}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                        {preset.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70">
+                <div>
+                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                    Privacy Blur Mode
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Mask email, phone, and IP addresses on screen
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={togglePrivacyMode}
+                  aria-pressed={privacyMode}
+                  className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${
+                    privacyMode ? accentConfig.progressBar : 'bg-slate-300 dark:bg-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                      privacyMode ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70">
+                <div>
+                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                    Remember Email on Sign In
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Pre-fill your email next time you visit login
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleRememberEmail}
+                  aria-pressed={rememberEmailPref}
+                  className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${
+                    rememberEmailPref ? accentConfig.progressBar : 'bg-slate-300 dark:bg-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
+                      rememberEmailPref ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
-    </div>
+    </DashboardLayout>
   );
 };
 

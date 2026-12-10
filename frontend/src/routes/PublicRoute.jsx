@@ -12,7 +12,7 @@ const PublicRoute = ({ children }) => {
     );
   }
 
-  return user ? <Navigate to="/profile" replace /> : children;
+  return user ? <Navigate to="/dashboard" replace /> : children;
 };
 
 export default PublicRoute;
