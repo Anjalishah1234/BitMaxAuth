@@ -3,8 +3,6 @@ node_modules/
 **/node_modules/
 
 # Environment variables
-.env
-.env.*
 !.env.example
 
 # Build files
@@ -18,3 +16,4 @@ npm-debug.log*
 # OS files
 .DS_Store
 Thumbs.db
+config.bat
